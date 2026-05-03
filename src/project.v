@@ -28,7 +28,7 @@ module tt_um_johshoff_metaballs (
 
   metaballs mb(
     ~rst_n,
-    rgb, v_sync,
+    rgb, clk,
     display,
     x,
     y

@@ -82,7 +82,7 @@ module ball
 	input wire[9:0] y,
 	output wire[7:0] out,
 
-	input wire v_sync
+	input wire clk
 );
 	reg[7:0] bs[0:255];
 
@@ -102,10 +102,25 @@ module ball
 	        : y >= ball_y + 128 ? 0
 	        : bs[{ dy[6] ? ~dy[5:2] : dy[5:2], dx[6] ? ~dx[5:2] : dx[5:2] }];
 
-	wire[9:0] next_x = ball_x + { {2{ball_vx[9]}}, ball_vx[9:2] };
-	wire[9:0] next_y = ball_y + { {2{ball_vy[9]}}, ball_vy[9:2] };
+	wire[1:0] add_ctr = x[1:0];
 
-	always @(posedge v_sync) begin
+	wire[9:0] lhs =
+		  add_ctr == 0 ? ball_x
+		: add_ctr == 1 ? ball_y
+		: add_ctr == 2 ? ball_vx
+		:                ball_vy
+		;
+
+	wire[9:0] rhs =
+		  add_ctr == 0 ? { {2{ball_vx[9]}}, ball_vx[9:2] }
+		: add_ctr == 1 ? { {2{ball_vy[9]}}, ball_vy[9:2] }
+		: add_ctr == 2 ? (ball_x < (SCREEN_WIDTH -128)/2 ? 1 : -1)
+		:                (ball_y < (SCREEN_HEIGHT-128)/2 ? 1 : -1)
+		;
+
+	wire[9:0] res = lhs + rhs;
+
+	always @(posedge clk) begin
 		if (reset) begin
 			/* verilator lint_off WIDTHTRUNC */
 			ball_x <= START_X;
@@ -113,12 +128,14 @@ module ball
 			ball_y <= START_Y;
 			ball_vx <= 0;
 			ball_vy <= 0;
-		end else begin
-			ball_x <= next_x;
-			ball_y <= next_y;
-
-			ball_vx <= ball_vx + (next_x < (SCREEN_WIDTH -128)/2 ? 1 : -1);
-			ball_vy <= ball_vy + (next_y < (SCREEN_HEIGHT-128)/2 ? 1 : -1);
+		//end else if (x[9:2] == 8'b11110000) begin // every line
+		end else if (y == 600 && x[9:2] == 8'b11110000) begin // at the beginning of vsync
+			case (add_ctr)
+				0: ball_x  <= res;
+				1: ball_y  <= res;
+				2: ball_vx <= res;
+				3: ball_vy <= res;
+			endcase
 		end
 	end
 
@@ -391,16 +408,16 @@ module metaballs
 (
 	input wire reset,
 	output wire rgb,
-	input wire v_sync,
+	input wire clk,
 
 	input wire display,
 	input wire[9:0] x,
 	input wire[9:0] y
 );
 	wire[7:0] out_0;
-	ball #(.SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT), .START_X((SCREEN_WIDTH-128)*1/3), .START_Y((SCREEN_HEIGHT-128)*1/3)) b_0(reset, x, y, out_0, v_sync);
+	ball #(.SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT), .START_X((SCREEN_WIDTH-128)*1/3), .START_Y((SCREEN_HEIGHT-128)*1/3)) b_0(reset, x, y, out_0, clk);
 	wire[7:0] out_1;
-	ball #(.SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT), .START_X((SCREEN_WIDTH-128)*19/30), .START_Y((SCREEN_HEIGHT-128)*12/30)) b_1(reset, x, y, out_1, v_sync);
+	ball #(.SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT), .START_X((SCREEN_WIDTH-128)*19/30), .START_Y((SCREEN_HEIGHT-128)*12/30)) b_1(reset, x, y, out_1, clk);
 
 	reg pix = 0;
 	always @(posedge x[0]) begin
