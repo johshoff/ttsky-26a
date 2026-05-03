@@ -70,26 +70,17 @@ module vga(
 endmodule
 
 module ball
-#(
-	parameter START_X = 30,
-	parameter START_Y = 20,
-	parameter SCREEN_WIDTH  = 640,
-	parameter SCREEN_HEIGHT = 480
-)
 (
 	input wire reset,
 	input wire[9:0] x,
 	input wire[9:0] y,
+	input wire[9:0] ball_x,
+	input wire[9:0] ball_y,
 	output wire[7:0] out,
 
 	input wire clk
 );
 	reg[7:0] bs[0:255];
-
-	reg[9:0] ball_x;
-	reg[9:0] ball_y;
-	reg[9:0] ball_vx;
-	reg[9:0] ball_vy;
 
 	wire[9:0] dx = x-ball_x;
 	wire[9:0] dy = y-ball_y;
@@ -101,43 +92,6 @@ module ball
 	        : x >= ball_x + 128 ? 0
 	        : y >= ball_y + 128 ? 0
 	        : bs[{ dy[6] ? ~dy[5:2] : dy[5:2], dx[6] ? ~dx[5:2] : dx[5:2] }];
-
-	wire[1:0] add_ctr = x[1:0];
-
-	wire[9:0] lhs =
-		  add_ctr == 0 ? ball_x
-		: add_ctr == 1 ? ball_y
-		: add_ctr == 2 ? ball_vx
-		:                ball_vy
-		;
-
-	wire[9:0] rhs =
-		  add_ctr == 0 ? { {2{ball_vx[9]}}, ball_vx[9:2] }
-		: add_ctr == 1 ? { {2{ball_vy[9]}}, ball_vy[9:2] }
-		: add_ctr == 2 ? (ball_x < (SCREEN_WIDTH -128)/2 ? 1 : -1)
-		:                (ball_y < (SCREEN_HEIGHT-128)/2 ? 1 : -1)
-		;
-
-	wire[9:0] res = lhs + rhs;
-
-	always @(posedge clk) begin
-		if (reset) begin
-			/* verilator lint_off WIDTHTRUNC */
-			ball_x <= START_X;
-			/* verilator lint_off WIDTHTRUNC */
-			ball_y <= START_Y;
-			ball_vx <= 0;
-			ball_vy <= 0;
-		//end else if (x[9:2] == 8'b11110000) begin // every line
-		end else if (y == 600 && x[9:2] == 8'b11110000) begin // at the beginning of vsync
-			case (add_ctr)
-				0: ball_x  <= res;
-				1: ball_y  <= res;
-				2: ball_vx <= res;
-				3: ball_vy <= res;
-			endcase
-		end
-	end
 
 	initial begin
 		bs[0] = 8'h00;
@@ -414,10 +368,72 @@ module metaballs
 	input wire[9:0] x,
 	input wire[9:0] y
 );
+	reg[9:0] ball_x[2];
+	reg[9:0] ball_y[2];
+	reg[9:0] ball_vx[2];
+	reg[9:0] ball_vy[2];
+
+
+	wire[2:0] add_ctr = x[2:0];
+
+	wire[9:0] lhs =
+		  add_ctr == 0 ? ball_x[0]
+		: add_ctr == 1 ? ball_y[0]
+		: add_ctr == 2 ? ball_vx[0]
+		: add_ctr == 3 ? ball_vy[0]
+		: add_ctr == 4 ? ball_x[1]
+		: add_ctr == 5 ? ball_y[1]
+		: add_ctr == 6 ? ball_vx[1]
+		:                ball_vy[1]
+		;
+
+	wire[9:0] rhs =
+		  add_ctr == 0 ? { {2{ball_vx[0][9]}}, ball_vx[0][9:2] }
+		: add_ctr == 1 ? { {2{ball_vy[0][9]}}, ball_vy[0][9:2] }
+		: add_ctr == 2 ? (ball_x[0] < (SCREEN_WIDTH -128)/2 ? 1 : -1)
+		: add_ctr == 3 ? (ball_y[0] < (SCREEN_HEIGHT-128)/2 ? 1 : -1)
+		: add_ctr == 4 ? { {2{ball_vx[1][9]}}, ball_vx[1][9:2] }
+		: add_ctr == 5 ? { {2{ball_vy[1][9]}}, ball_vy[1][9:2] }
+		: add_ctr == 6 ? (ball_x[1] < (SCREEN_WIDTH -128)/2 ? 1 : -1)
+		: add_ctr == 7 ? (ball_y[1] < (SCREEN_HEIGHT-128)/2 ? 1 : -1)
+		: 0
+		;
+
+	wire[9:0] res = lhs + rhs;
+
+	always @(posedge clk) begin
+		if (reset) begin
+			/* verilator lint_off WIDTHTRUNC */
+			ball_x[0] <= (SCREEN_WIDTH-128)*1/3;
+			/* verilator lint_off WIDTHTRUNC */
+			ball_y[0] <= (SCREEN_HEIGHT-128)*1/3;
+			ball_vx[0] <= 0;
+			ball_vy[0] <= 0;
+			/* verilator lint_off WIDTHTRUNC */
+			ball_x[1] <= (SCREEN_WIDTH-128)*19/30;
+			/* verilator lint_off WIDTHTRUNC */
+			ball_y[1] <= (SCREEN_HEIGHT-128)*12/30;
+			ball_vx[1] <= 0;
+			ball_vy[1] <= 0;
+		//end else if (x[9:2] == 8'b11110000) begin // every line
+		end else if (y == 600 && x[9:3] == 8'b1111000) begin // at the beginning of vsync
+			case (add_ctr)
+				0: ball_x[0]  <= res;
+				1: ball_y[0]  <= res;
+				2: ball_vx[0] <= res;
+				3: ball_vy[0] <= res;
+				4: ball_x[1]  <= res;
+				5: ball_y[1]  <= res;
+				6: ball_vx[1] <= res;
+				7: ball_vy[1] <= res;
+			endcase
+		end
+	end
+
 	wire[7:0] out_0;
-	ball #(.SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT), .START_X((SCREEN_WIDTH-128)*1/3), .START_Y((SCREEN_HEIGHT-128)*1/3)) b_0(reset, x, y, out_0, clk);
+	ball b_0(reset, x, y, ball_x[0], ball_y[0], out_0, clk);
 	wire[7:0] out_1;
-	ball #(.SCREEN_WIDTH(SCREEN_WIDTH), .SCREEN_HEIGHT(SCREEN_HEIGHT), .START_X((SCREEN_WIDTH-128)*19/30), .START_Y((SCREEN_HEIGHT-128)*12/30)) b_1(reset, x, y, out_1, clk);
+	ball b_1(reset, x, y, ball_x[1], ball_y[1], out_1, clk);
 
 	reg pix = 0;
 	always @(posedge x[0]) begin
